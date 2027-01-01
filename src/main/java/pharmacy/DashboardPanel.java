@@ -7,10 +7,10 @@ import java.awt.*;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-/** Screen 4 - Dashboard. */
+/** Screen 4 - Dashboard. All numbers come from the saved data. */
 public class DashboardPanel extends JPanel {
 
-    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     final JTextField txtSearch = new Theme.HintField("Search medicine...");
     private final JLabel lblSales = bigValue(), lblMeds = bigValue(), lblLow = bigValue(), lblPatients = bigValue();
@@ -18,18 +18,17 @@ public class DashboardPanel extends JPanel {
     private final DefaultTableModel lowModel = Theme.model("Medicine", "Quantity", "Expiry");
 
     public DashboardPanel() {
-
+        Theme.limit(txtSearch, 50, false);
         JPanel content = new JPanel(new BorderLayout(0, 16));
         content.setOpaque(false);
 
-        // top: title + search
         JPanel top = new JPanel(new BorderLayout());
         top.setOpaque(false);
         JPanel titles = Theme.vbox();
         titles.add(Theme.title("DASHBOARD"));
-        String who = DataStore.I.currentUser == null ? "" : ", " + DataStore.I.currentUser.fullName();
-        JLabel welcome = new JLabel("Welcome" + who + "");
-        welcome.setForeground(Theme.MUTED);
+        DataStore.User u = DataStore.I.currentUser;
+        JLabel welcome = new JLabel("Welcome" + (u == null ? "" : ", " + u.fullName()));
+        welcome.setForeground(Color.GRAY);
         titles.add(welcome);
         top.add(titles, BorderLayout.WEST);
 
@@ -46,7 +45,6 @@ public class DashboardPanel extends JPanel {
         searchWrap.add(search);
         top.add(searchWrap, BorderLayout.EAST);
 
-        // stat cards
         JPanel cards = new JPanel(new GridLayout(1, 4, 14, 0));
         cards.setOpaque(false);
         cards.add(statCard("Today Sales (JD)", lblSales, Theme.PRIMARY));
@@ -60,14 +58,12 @@ public class DashboardPanel extends JPanel {
         north.add(cards, BorderLayout.CENTER);
         content.add(north, BorderLayout.NORTH);
 
-        // tables
         JPanel tables = new JPanel(new GridLayout(1, 2, 16, 0));
         tables.setOpaque(false);
         tables.add(tableCard("RECENT SALES", new JTable(salesModel)));
         tables.add(tableCard("LOW STOCK", new JTable(lowModel)));
         content.add(tables, BorderLayout.CENTER);
 
-        // quick actions
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         actions.setOpaque(false);
         JLabel qa = new JLabel("Quick actions");
@@ -76,9 +72,9 @@ public class DashboardPanel extends JPanel {
         JButton btnSale = Theme.primaryButton("New Sale");
         JButton btnPatient = Theme.outlineButton("Add Patient");
         JButton btnReports = Theme.outlineButton("View Reports");
-        btnSale.addActionListener(e -> newSale());
-        btnPatient.addActionListener(e -> Nav.go(this, new AddPatientFrame()));
-        btnReports.addActionListener(e -> showReports());
+        btnSale.addActionListener(e -> Nav.toSale(this));
+        btnPatient.addActionListener(e -> Nav.toAddPatient(this));
+        btnReports.addActionListener(e -> Nav.toReports(this));
         actions.add(qa); actions.add(btnSale); actions.add(btnPatient); actions.add(btnReports);
         content.add(actions, BorderLayout.SOUTH);
 
@@ -101,7 +97,7 @@ public class DashboardPanel extends JPanel {
                 new CompoundBorder(new LineBorder(Theme.BORDER), new EmptyBorder(12, 14, 12, 14))));
         JLabel t = new JLabel(title);
         t.setFont(Theme.SMALL_BOLD);
-        t.setForeground(Theme.MUTED);
+        t.setForeground(Color.GRAY);
         p.add(t, BorderLayout.NORTH);
         p.add(value, BorderLayout.CENTER);
         return p;
@@ -118,69 +114,33 @@ public class DashboardPanel extends JPanel {
         return p;
     }
 
-    /** Re-read the data store and update the numbers and tables. */
     void refresh() {
         DataStore d = DataStore.I;
         lblSales.setText(String.format("%.2f", d.todaySales()));
-        lblMeds.setText(String.valueOf(d.medicines.size()));
+        lblMeds.setText(String.valueOf(d.medicines().size()));
         lblLow.setText(String.valueOf(d.lowStock().size()));
-        lblPatients.setText(String.valueOf(d.patients.size()));
+        lblPatients.setText(String.valueOf(d.patients().size()));
         salesModel.setRowCount(0);
         for (DataStore.Sale s : d.recentSales(8))
-            salesModel.addRow(new Object[]{s.invoice(), s.date().format(FMT), String.format("%.2f", s.amount())});
+            salesModel.addRow(new Object[]{s.invoice(), s.time().format(FMT), String.format("%.2f", s.total())});
         lowModel.setRowCount(0);
         for (DataStore.Medicine m : d.lowStock())
-            lowModel.addRow(new Object[]{m.name, m.qty, m.expiry.format(FMT)});
+            lowModel.addRow(new Object[]{m.name(), m.qty(), m.expiry()});
     }
 
     private void searchMedicine() {
         String q = txtSearch.getText().trim().toLowerCase();
         if (q.isEmpty()) { Theme.error(this, "Type a medicine name to search."); return; }
-        StringBuilder sb = new StringBuilder();
-        for (DataStore.Medicine m : DataStore.I.medicines)
-            if (m.name.toLowerCase().contains(q))
-                sb.append(String.format("%-22s  Qty: %-4d  Price: %.2f JD  Exp: %s%n", m.name, m.qty, m.price, m.expiry.format(FMT)));
-        if (sb.length() == 0) Theme.info(this, "Medicine search", "No medicine matches \"" + txtSearch.getText().trim() + "\".");
-        else {
-            JTextArea area = new JTextArea(sb.toString());
-            area.setEditable(false);
-            area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-            JOptionPane.showMessageDialog(this, area, "Medicine search", JOptionPane.INFORMATION_MESSAGE);
+        DefaultTableModel model = Theme.model("Medicine", "Quantity", "Price (JD)", "Expiry", "Status");
+        for (DataStore.Medicine m : DataStore.I.medicines())
+            if (m.name().toLowerCase().contains(q))
+                model.addRow(new Object[]{m.name(), m.qty(), String.format("%.2f", m.price()), m.expiry(), DataStore.status(m)});
+        if (model.getRowCount() == 0) {
+            Theme.info(this, "Medicine search", "No medicine matches \"" + txtSearch.getText().trim() + "\".");
+            return;
         }
-    }
-
-    private void newSale() {
-        List<DataStore.Medicine> meds = DataStore.I.medicines;
-        JComboBox<String> cmb = Theme.combo(meds.stream()
-                .map(m -> m.name + "  (stock " + m.qty + ")").toArray(String[]::new));
-        JSpinner qty = new JSpinner(new SpinnerNumberModel(1, 1, 500, 1));
-        JLabel total = new JLabel();
-        Runnable upd = () -> total.setText(String.format("Total: %.2f JD",
-                meds.get(cmb.getSelectedIndex()).price * (Integer) qty.getValue()));
-        cmb.addActionListener(e -> upd.run());
-        qty.addChangeListener(e -> upd.run());
-        upd.run();
-        JPanel p = Theme.vbox();
-        Theme.addRow(p, Theme.labeled("Medicine", cmb), 0);
-        Theme.addRow(p, Theme.labeled("Quantity", qty), 10);
-        total.setFont(Theme.BOLD);
-        Theme.addRow(p, total, 12);
-        p.setPreferredSize(new Dimension(320, 150));
-        if (JOptionPane.showConfirmDialog(this, p, "New Sale", JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
-        DataStore.Medicine m = meds.get(cmb.getSelectedIndex());
-        int q = (Integer) qty.getValue();
-        if (q > m.qty) { Theme.error(this, "Not enough stock. Available: " + m.qty); return; }
-        DataStore.Sale s = DataStore.I.addSale(m, q);
-        refresh();
-        Theme.info(this, "Sale recorded", "Invoice " + s.invoice() + "\nAmount: " + String.format("%.2f JD", s.amount()));
-    }
-
-    private void showReports() {
-        DataStore d = DataStore.I;
-        double all = d.sales.stream().mapToDouble(DataStore.Sale::amount).sum();
-        Theme.info(this, "Reports summary",
-                "Invoices: " + d.sales.size() + "\nTotal sales: " + String.format("%.2f JD", all)
-                        + "\nPatients: " + d.patients.size() + "\nLow stock items: " + d.lowStock().size());
+        JScrollPane sp = Theme.table(new JTable(model));
+        sp.setPreferredSize(new Dimension(560, 40 + model.getRowCount() * 28));
+        JOptionPane.showMessageDialog(this, sp, "Medicine search", JOptionPane.PLAIN_MESSAGE);
     }
 }

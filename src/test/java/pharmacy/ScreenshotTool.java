@@ -80,40 +80,83 @@ public class ScreenshotTool {
         return out;
     }
 
+    static final String T = "Pharmacy Management System - ";
+
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
+        java.nio.file.Path tmp = java.nio.file.Files.createTempDirectory("pharmacy-shots");
+        System.setProperty("pharmacy.data", tmp.toString());
         outDir = new File(args[0]);
         outDir.mkdirs();
         Theme.init();
-        DataStore.I.currentUser = DataStore.I.users.get(0);
+        DataStore.I.currentUser = DataStore.I.findUser("admin");
+        int W = Nav.APP_W, H = Nav.APP_H;
+
+        LoginPanel lp = new LoginPanel();
+        lp.txtUsername.setText("admin"); lp.txtPassword.setText("admin123");
+        shoot(lp, 620, 520, "01_login", T + "Login");
+
+        LoginPanel lp2 = new LoginPanel();
+        lp2.txtUsername.setText("ab"); lp2.txtPassword.setText("");
+        new FormCheck(lp2.txtUsername, lp2.txtPassword)
+            .test(lp2.txtUsername, Validator.username("ab")).test(lp2.txtPassword, "Password is required.");
+        shoot(lp2, 620, 520, "02_login_validation", T + "Login");
 
         CreateAccountPanel ca = new CreateAccountPanel();
         ca.txtFullName.setText("Abd alhameed Mizher"); ca.txtUsername.setText("abood");
         ca.txtEmail.setText("abood.mizher@mail.com"); ca.txtPhone.setText("0791234567");
         ca.txtPassword.setText("pharma123"); ca.txtConfirm.setText("pharma123"); ca.cmbRole.setSelectedItem("Pharmacist");
-        shoot(ca, 640, 700, "01_create_account", "Pharmacy Management System - Create New Account");
+        shoot(ca, 640, 700, "03_create_account", T + "Create New Account");
 
-        LoginPanel lp = new LoginPanel();
-        lp.txtUsername.setText("admin"); lp.txtPassword.setText("admin123"); lp.chkRemember.setSelected(true);
-        shoot(lp, 620, 520, "02_login", "Pharmacy Management System - Login");
+        CreateAccountPanel ca2 = new CreateAccountPanel();
+        ca2.txtFullName.setText("A1"); ca2.txtUsername.setText("admin"); ca2.txtEmail.setText("abood@mail");
+        ca2.txtPhone.setText("0612"); ca2.txtPassword.setText("12345"); ca2.txtConfirm.setText("123");
+        ca2.check();
+        shoot(ca2, 640, 700, "04_create_account_validation", T + "Create New Account");
 
         ForgotPasswordPanel fp = new ForgotPasswordPanel();
         fp.txtEmail.setText("admin@pharmacy.jo");
-        shoot(fp, 620, 460, "03_forgot_password", "Pharmacy Management System - Forgot Password");
+        shoot(fp, 620, 460, "05_forgot_password", T + "Forgot Password");
 
-        shoot(new DashboardPanel(), 1020, 640, "04_dashboard", "Pharmacy Management System - Dashboard");
+        shoot(new DashboardPanel(), W, H, "06_dashboard", T + "Dashboard");
 
-        shoot(new DirectoryPanel(), 1020, 640, "05_directory_patients", "Pharmacy Management System - Patient & Doctor Directory");
+        shoot(new DirectoryPanel(), W, H, "07_directory_patients", T + "Patient & Doctor Directory");
         DirectoryPanel dp = new DirectoryPanel();
         dp.tabs.setSelectedIndex(1);
-        shoot(dp, 1020, 640, "05b_directory_doctors", "Pharmacy Management System - Patient & Doctor Directory");
+        shoot(dp, W, H, "08_directory_doctors", T + "Patient & Doctor Directory");
 
-        AddPatientPanel ap = new AddPatientPanel();
+        AddPatientPanel ap = new AddPatientPanel(null);
         ap.txtName.setText("Mohammad Awad"); ap.txtPhone.setText("0795551207"); ap.txtDob.setText("1990-04-12");
-        ap.cmbGender.setSelectedItem("Male"); ap.cmbDoctor.setSelectedItem("Dr. Sami Haddad");
+        ap.cmbGender.setSelectedItem("Male"); ap.cmbDoctor.setSelectedItem(DataStore.I.doctorNames().get(0));
         ap.txtEmail.setText("m.awad@mail.com"); ap.txtInsurance.setText("INS-77127");
         ap.txtAddress.setText("Amman, Marka"); ap.txtNotes.setText("Takes blood pressure medication daily.");
-        shoot(ap, 1020, 690, "06_add_patient", "Pharmacy Management System - Add New Patient");
+        shoot(ap, W, H, "09_add_patient", T + "Add New Patient");
+
+        AddPatientPanel ap2 = new AddPatientPanel(null);
+        ap2.txtName.setText("M"); ap2.txtPhone.setText("0612"); ap2.txtDob.setText("2999-01-01");
+        ap2.txtEmail.setText("bad-email");
+        ap2.check();
+        shoot(ap2, W, H, "10_add_patient_validation", T + "Add New Patient");
+
+        shoot(new InventoryPanel(), W, H, "11_inventory", T + "Inventory");
+
+        SalePanel sp = new SalePanel();
+        sp.cmbPatient.setSelectedIndex(1);
+        sp.cmbMedicine.setSelectedIndex(0);
+        for (int i = 0; i < 3 && i < sp.cmbMedicine.getItemCount(); i++) {
+            sp.cmbMedicine.setSelectedIndex(i);
+            sp.spnQty.setValue(i + 1);
+            java.lang.reflect.Method m = SalePanel.class.getDeclaredMethod("addToCart");
+            m.setAccessible(true);
+            m.invoke(sp);
+        }
+        sp.txtDiscount.setText("10");
+        shoot(sp, W, H, "12_new_sale", T + "New Sale");
+
+        DataStore.I.completeSale(new java.util.ArrayList<>(java.util.List.of(
+            new DataStore.SaleItem("Panadol 500mg", 2, 1.5))), "", "admin", 0);
+        shoot(new ReportsPanel(), W, H, "13_reports", T + "Reports");
+        shoot(new UsersPanel(), W, H, "14_users", T + "User Management");
         System.exit(0);
     }
 }

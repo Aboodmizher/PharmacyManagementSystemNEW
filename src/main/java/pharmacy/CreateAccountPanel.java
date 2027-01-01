@@ -3,17 +3,8 @@ package pharmacy;
 import javax.swing.*;
 import java.awt.*;
 
-/** Screen 1 - Create New Account. */
+/** Screen 1 - Create New Account (self registration for Pharmacist / Pharmacy Staff). */
 public class CreateAccountPanel extends JPanel {
-
-    private JButton defaultButton;
-
-    @Override public void addNotify() {
-        super.addNotify();
-        JRootPane rp = SwingUtilities.getRootPane(this);
-        if (rp != null && defaultButton != null) rp.setDefaultButton(defaultButton);
-    }
-
 
     final JTextField txtFullName = new Theme.HintField("e.g. Ahmad Khalil");
     final JTextField txtUsername = new Theme.HintField("Choose a username");
@@ -21,14 +12,22 @@ public class CreateAccountPanel extends JPanel {
     final JTextField txtPhone = new Theme.HintField("07XXXXXXXX");
     final JPasswordField txtPassword = Theme.passwordField();
     final JPasswordField txtConfirm = Theme.passwordField();
-    final JComboBox<String> cmbRole = Theme.combo(new String[]{"Select role", "Pharmacist", "Pharmacy Staff", "System Administrator"});
+    final JComboBox<String> cmbRole = Theme.combo(new String[]{"Select role", DataStore.ROLE_PHARMACIST, DataStore.ROLE_STAFF});
+    private JButton defaultButton;
 
     public CreateAccountPanel() {
+        Theme.limit(txtFullName, 50, false);
+        Theme.limit(txtUsername, 20, false);
+        Theme.limit(txtEmail, 80, false);
+        Theme.limit(txtPhone, 10, true);
+        Theme.limit(txtPassword, 64, false);
+        Theme.limit(txtConfirm, 64, false);
 
         JButton btnCreate = Theme.primaryButton("Create account");
         JButton btnClear = Theme.outlineButton("Clear");
         btnCreate.addActionListener(e -> create());
         btnClear.addActionListener(e -> clear());
+        defaultButton = btnCreate;
 
         JPanel form = Theme.vbox();
         Theme.addRow(form, Theme.labeled("Full name", txtFullName), 0);
@@ -47,58 +46,55 @@ public class CreateAccountPanel extends JPanel {
         JPanel login = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 0));
         login.setOpaque(false);
         JLabel q = new JLabel("Already have an account?");
-        q.setForeground(Theme.MUTED);
+        q.setForeground(Color.GRAY);
         login.add(q);
-        login.add(Theme.link("Login", () -> Nav.go(this, new LoginFrame())));
+        login.add(Theme.link("Login", () -> Nav.toLogin(this)));
         Theme.addRow(form, login, 14);
 
         setLayout(new BorderLayout());
         add(Theme.authShell("CREATE ACCOUNT", "CREATE NEW ACCOUNT", form, 480), BorderLayout.CENTER);
-        defaultButton = btnCreate;
+    }
+
+    @Override public void addNotify() {
+        super.addNotify();
+        JRootPane rp = SwingUtilities.getRootPane(this);
+        if (rp != null) rp.setDefaultButton(defaultButton);
     }
 
     void clear() {
         txtFullName.setText(""); txtUsername.setText(""); txtEmail.setText(""); txtPhone.setText("");
         txtPassword.setText(""); txtConfirm.setText(""); cmbRole.setSelectedIndex(0);
+        new FormCheck(txtFullName, txtUsername, txtEmail, txtPhone, txtPassword, txtConfirm, cmbRole);
         txtFullName.requestFocusInWindow();
     }
 
-    private void create() {
-        String name = txtFullName.getText().trim(), user = txtUsername.getText().trim();
-        String email = txtEmail.getText().trim(), phone = txtPhone.getText().trim();
+    /** Validates every field (marks the bad ones red) without showing a message. */
+    FormCheck check() {
         String pass = new String(txtPassword.getPassword()), conf = new String(txtConfirm.getPassword());
+        FormCheck fc = new FormCheck(txtFullName, txtUsername, txtEmail, txtPhone, txtPassword, txtConfirm, cmbRole);
+        fc.test(txtFullName, Validator.personName(txtFullName.getText(), "Full name"));
+        fc.test(txtUsername, Validator.username(txtUsername.getText()));
+        fc.test(txtEmail, Validator.email(txtEmail.getText()));
+        fc.test(txtPhone, Validator.phone(txtPhone.getText()));
+        fc.test(txtPassword, Validator.password(pass));
+        fc.test(txtConfirm, conf.isEmpty() ? "Please confirm the password." : Validator.confirm(pass, conf));
+        fc.test(cmbRole, cmbRole.getSelectedIndex() == 0 ? "Please select a role." : null);
+        return fc;
+    }
 
-        if (name.isEmpty() || user.isEmpty() || email.isEmpty() || phone.isEmpty() || pass.isEmpty()) {
-            Theme.error(this, "Please fill in all the fields."); return;
+    private void create() {
+        if (!check().report(this)) return;
+        try {
+            DataStore.I.addUser(txtFullName.getText(), txtUsername.getText(), txtEmail.getText(), txtPhone.getText(),
+                    new String(txtPassword.getPassword()), (String) cmbRole.getSelectedItem());
+        } catch (IllegalArgumentException ex) {
+            Theme.error(this, ex.getMessage());
+            return;
         }
-        if (user.length() < 4 || user.contains(" ")) {
-            Theme.error(this, "Username must be at least 4 characters with no spaces."); return;
-        }
-        if (!email.matches("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$")) {
-            Theme.error(this, "Please enter a valid email address."); return;
-        }
-        if (!phone.matches("^\\+?\\d{9,14}$")) {
-            Theme.error(this, "Phone number must contain 9 to 14 digits."); return;
-        }
-        if (pass.length() < 6) {
-            Theme.error(this, "Password must be at least 6 characters."); return;
-        }
-        if (!pass.equals(conf)) {
-            Theme.error(this, "Password and confirm password do not match."); return;
-        }
-        if (cmbRole.getSelectedIndex() == 0) {
-            Theme.error(this, "Please select a role."); return;
-        }
-        if (DataStore.I.usernameTaken(user)) {
-            Theme.error(this, "This username is already taken."); return;
-        }
-        if (DataStore.I.emailExists(email)) {
-            Theme.error(this, "An account with this email already exists."); return;
-        }
-        DataStore.I.users.add(new DataStore.User(name, user, email, phone, pass, (String) cmbRole.getSelectedItem()));
         Theme.info(this, "Account created", "Your account was created successfully.\nYou can now log in.");
-        LoginFrame login = new LoginFrame();
+        String user = txtUsername.getText().trim();
+        LoginPanel login = new LoginPanel();
         login.prefill(user);
-        Nav.go(this, login);
+        Nav.show(this, "Login", () -> login, 620, 520);
     }
 }

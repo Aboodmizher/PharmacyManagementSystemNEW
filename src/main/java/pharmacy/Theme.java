@@ -3,7 +3,7 @@ package pharmacy;
 import javax.swing.*;
 import javax.swing.border.*;
 import javax.swing.table.*;
-import javax.swing.text.JTextComponent;
+import javax.swing.text.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -259,7 +259,13 @@ public final class Theme {
                 super.getTableCellRendererComponent(tb, v, sel, foc, r, c);
                 setBorder(new EmptyBorder(0, 8, 0, 8));
                 if (!sel) setBackground(r % 2 == 0 ? Color.WHITE : new Color(0xF7FAF8));
-                setForeground("View / Delete".equals(v) ? ACCENT : TEXT);
+                setForeground(TEXT);
+                if (v instanceof String str && !sel) {
+                    if (str.startsWith("View /")) setForeground(ACCENT);
+                    else if (str.equals("Expired") || str.equals("Out of stock")) setForeground(DANGER);
+                    else if (str.equals("Low stock") || str.equals("Expires soon")) setForeground(new Color(0xB9770E));
+                    else if (str.equals("OK")) setForeground(PRIMARY);
+                }
                 return this;
             }
         };
@@ -283,6 +289,24 @@ public final class Theme {
         sp.setBorder(new LineBorder(BORDER));
         sp.getViewport().setBackground(Color.WHITE);
         return sp;
+    }
+
+    public static JButton dangerButton(String text) { return new RoundButton(text, DANGER, false); }
+
+    /** Limits the length of a text field and optionally accepts digits only (typing/pasting other characters is ignored). */
+    public static void limit(JTextComponent c, int max, boolean digitsOnly) {
+        ((AbstractDocument) c.getDocument()).setDocumentFilter(new DocumentFilter() {
+            @Override public void insertString(FilterBypass fb, int off, String s, AttributeSet a) throws BadLocationException {
+                replace(fb, off, 0, s, a);
+            }
+            @Override public void replace(FilterBypass fb, int off, int len, String s, AttributeSet a) throws BadLocationException {
+                if (s == null) s = "";
+                if (digitsOnly) s = s.replaceAll("\\D", "");
+                int allowed = max - (fb.getDocument().getLength() - len);
+                if (s.length() > allowed) s = s.substring(0, Math.max(allowed, 0));
+                super.replace(fb, off, len, s, a);
+            }
+        });
     }
 
     // ---------------------------------------------------------------- dialogs

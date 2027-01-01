@@ -1,16 +1,13 @@
 package pharmacy;
 
 import javax.swing.*;
-import javax.swing.border.CompoundBorder;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
 import java.awt.*;
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Screen 6 - Add New Patient. */
+/** Screen 6 - Add New Patient. Also used to edit an existing patient (file number is then read-only). */
 public class AddPatientPanel extends JPanel {
 
     final JTextField txtName = new Theme.HintField("Patient full name");
@@ -23,13 +20,23 @@ public class AddPatientPanel extends JPanel {
     final JTextField txtInsurance = new Theme.HintField("Insurance number (optional)");
     final JTextField txtAddress = new Theme.HintField("City, street");
     final JTextArea txtNotes = new JTextArea(3, 20);
+    private final DataStore.Patient editing;
 
-    public AddPatientPanel() {
-
+    public AddPatientPanel(DataStore.Patient edit) {
+        this.editing = edit;
         List<String> docs = new ArrayList<>();
         docs.add("Select doctor");
         docs.addAll(DataStore.I.doctorNames());
         cmbDoctor = Theme.combo(docs.toArray(new String[0]));
+
+        Theme.limit(txtName, 50, false);
+        Theme.limit(txtFileNo, 12, false);
+        Theme.limit(txtPhone, 10, true);
+        Theme.limit(txtDob, 10, false);
+        Theme.limit(txtEmail, 80, false);
+        Theme.limit(txtInsurance, 20, false);
+        Theme.limit(txtAddress, 100, false);
+        Theme.limit(txtNotes, 200, false);
 
         txtNotes.setLineWrap(true);
         txtNotes.setWrapStyleWord(true);
@@ -39,12 +46,12 @@ public class AddPatientPanel extends JPanel {
         notesScroll.setBorder(new LineBorder(Theme.BORDER, 1, true));
         notesScroll.setPreferredSize(new Dimension(100, 80));
 
-        JButton btnSave = Theme.primaryButton("Save Patient");
-        JButton btnClear = Theme.outlineButton("Clear");
+        JButton btnSave = Theme.primaryButton(edit == null ? "Save Patient" : "Update Patient");
+        JButton btnClear = Theme.outlineButton(edit == null ? "Clear" : "Reset");
         JButton btnBack = Theme.outlineButton("Back");
         btnSave.addActionListener(e -> save());
         btnClear.addActionListener(e -> clear());
-        btnBack.addActionListener(e -> Nav.go(this, new DirectoryFrame()));
+        btnBack.addActionListener(e -> Nav.toDirectory(this));
 
         JPanel form = Theme.vbox();
         Theme.addRow(form, Theme.row(Theme.labeled("Full name", txtName), Theme.labeled("File number", txtFileNo)), 0);
@@ -65,53 +72,63 @@ public class AddPatientPanel extends JPanel {
 
         JPanel content = new JPanel(new BorderLayout(0, 14));
         content.setOpaque(false);
-        content.add(Theme.title("ADD NEW PATIENT"), BorderLayout.NORTH);
+        content.add(Theme.title(edit == null ? "ADD NEW PATIENT" : "EDIT PATIENT " + edit.fileNo()), BorderLayout.NORTH);
         content.add(card, BorderLayout.CENTER);
 
         setLayout(new BorderLayout());
-        add(Theme.appShell(this, "ADD PATIENT", "Add Patient", content), BorderLayout.CENTER);
+        add(Theme.appShell(this, edit == null ? "ADD PATIENT" : "EDIT PATIENT", "Add Patient", content), BorderLayout.CENTER);
         clear();
     }
 
     void clear() {
-        txtName.setText("");
-        txtFileNo.setText(DataStore.I.nextFileNo());
-        txtPhone.setText(""); txtDob.setText(""); txtEmail.setText(""); txtInsurance.setText("");
-        txtAddress.setText(""); txtNotes.setText("");
-        cmbGender.setSelectedIndex(0); cmbDoctor.setSelectedIndex(0);
+        new FormCheck(txtName, txtFileNo, txtPhone, txtDob, cmbGender, cmbDoctor, txtEmail, txtInsurance, txtAddress, txtNotes);
+        if (editing == null) {
+            txtName.setText(""); txtFileNo.setText(DataStore.I.nextFileNo());
+            txtPhone.setText(""); txtDob.setText(""); txtEmail.setText(""); txtInsurance.setText("");
+            txtAddress.setText(""); txtNotes.setText("");
+            cmbGender.setSelectedIndex(0); cmbDoctor.setSelectedIndex(0);
+        } else {
+            txtName.setText(editing.name()); txtFileNo.setText(editing.fileNo()); txtFileNo.setEditable(false);
+            txtPhone.setText(editing.phone()); txtDob.setText(editing.dob()); txtEmail.setText(editing.email());
+            txtInsurance.setText(editing.insurance()); txtAddress.setText(editing.address()); txtNotes.setText(editing.notes());
+            cmbGender.setSelectedItem(editing.gender()); cmbDoctor.setSelectedItem(editing.doctor());
+        }
         txtName.requestFocusInWindow();
     }
 
-    private void save() {
-        String name = txtName.getText().trim(), fileNo = txtFileNo.getText().trim();
-        String phone = txtPhone.getText().trim(), dob = txtDob.getText().trim();
-        String email = txtEmail.getText().trim(), address = txtAddress.getText().trim();
+    /** Validates every field (marks the bad ones red) without showing a message. */
+    FormCheck check() {
+        FormCheck fc = new FormCheck(txtName, txtFileNo, txtPhone, txtDob, cmbGender, cmbDoctor, txtEmail, txtInsurance, txtAddress, txtNotes);
+        String fileNo = txtFileNo.getText().trim();
+        String fileErr = Validator.required(fileNo, "File number");
+        if (fileErr == null && !fileNo.matches("^[A-Za-z0-9-]{3,12}$")) fileErr = "File number must be 3 to 12 letters, digits or '-'.";
+        if (fileErr == null && editing == null && DataStore.I.fileNoTaken(fileNo)) fileErr = "File number " + fileNo + " already exists.";
+        fc.test(txtName, Validator.personName(txtName.getText(), "Full name"));
+        fc.test(txtFileNo, fileErr);
+        fc.test(txtPhone, Validator.phone(txtPhone.getText()));
+        fc.test(txtDob, Validator.birthDate(txtDob.getText()));
+        fc.test(cmbGender, cmbGender.getSelectedIndex() == 0 ? "Please select the gender." : null);
+        fc.test(cmbDoctor, cmbDoctor.getSelectedIndex() == 0 ? "Please select the doctor." : null);
+        fc.test(txtEmail, Validator.optionalEmail(txtEmail.getText()));
+        fc.test(txtInsurance, Validator.insurance(txtInsurance.getText()));
+        fc.test(txtAddress, Validator.address(txtAddress.getText()));
+        fc.test(txtNotes, Validator.maxLength(txtNotes.getText(), 200, "Notes"));
+        return fc;
+    }
 
-        if (name.isEmpty() || fileNo.isEmpty() || phone.isEmpty() || dob.isEmpty() || address.isEmpty()) {
-            Theme.error(this, "Please fill in name, file number, phone, date of birth and address."); return;
-        }
-        if (DataStore.I.fileNoTaken(fileNo)) {
-            Theme.error(this, "File number " + fileNo + " already exists."); return;
-        }
-        if (!phone.matches("^\\+?\\d{9,14}$")) {
-            Theme.error(this, "Phone number must contain 9 to 14 digits."); return;
-        }
+    private void save() {
+        if (!check().report(this)) return;
+        DataStore.Patient p = new DataStore.Patient(txtFileNo.getText().trim(), txtName.getText().trim(), txtPhone.getText().trim(),
+                txtDob.getText().trim(), (String) cmbGender.getSelectedItem(), (String) cmbDoctor.getSelectedItem(),
+                txtEmail.getText().trim(), txtInsurance.getText().trim(), txtAddress.getText().trim(), txtNotes.getText().trim());
         try {
-            if (LocalDate.parse(dob).isAfter(LocalDate.now())) {
-                Theme.error(this, "Date of birth cannot be in the future."); return;
-            }
-        } catch (DateTimeParseException ex) {
-            Theme.error(this, "Date of birth must be in the format YYYY-MM-DD."); return;
+            if (editing == null) DataStore.I.addPatient(p); else DataStore.I.updatePatient(p);
+        } catch (IllegalArgumentException ex) {
+            Theme.error(this, ex.getMessage());
+            return;
         }
-        if (cmbGender.getSelectedIndex() == 0) { Theme.error(this, "Please select the gender."); return; }
-        if (cmbDoctor.getSelectedIndex() == 0) { Theme.error(this, "Please select the doctor."); return; }
-        if (!email.isEmpty() && !email.matches("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$")) {
-            Theme.error(this, "Please enter a valid email address or leave it empty."); return;
-        }
-        DataStore.I.patients.add(new DataStore.Patient(fileNo, name, phone, dob,
-                (String) cmbGender.getSelectedItem(), (String) cmbDoctor.getSelectedItem(), email,
-                txtInsurance.getText().trim(), address, txtNotes.getText().trim()));
-        Theme.info(this, "Patient saved", "Patient " + name + " was saved with file number " + fileNo + ".");
-        clear();
+        Theme.info(this, "Patient saved", "Patient " + p.name() + " was " + (editing == null ? "saved" : "updated")
+                + " (file number " + p.fileNo() + ").");
+        if (editing == null) clear(); else Nav.toDirectory(this);
     }
 }

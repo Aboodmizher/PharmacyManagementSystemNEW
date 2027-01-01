@@ -4,7 +4,7 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 
-/** Left navigation menu used by the Dashboard, Directory and Add Patient screens. */
+/** Left navigation menu shared by all screens after login. The "Users" item is only shown to administrators. */
 public class SidebarPanel extends JPanel {
 
     public SidebarPanel(Component owner, String active) {
@@ -13,25 +13,20 @@ public class SidebarPanel extends JPanel {
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         setBorder(new EmptyBorder(18, 14, 18, 14));
 
-        add(item("Dashboard", active, () -> Nav.go(owner, new DashboardFrame())));
-        add(Box.createVerticalStrut(8));
-        add(item("Patients & Doctors", active, () -> Nav.go(owner, new DirectoryFrame())));
-        add(Box.createVerticalStrut(8));
-        add(item("Add Patient", active, () -> Nav.go(owner, new AddPatientFrame())));
-        add(Box.createVerticalStrut(8));
-        add(item("Logout", active, () -> {
-            if (JOptionPane.showConfirmDialog(owner, "Do you want to log out?", "Logout",
-                    JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
-                DataStore.I.currentUser = null;
-                Nav.go(owner, new LoginFrame());
-            }
-        }));
+        add(item("Dashboard", active, () -> Nav.toDashboard(owner)));
+        add(item("Patients & Doctors", active, () -> Nav.toDirectory(owner)));
+        add(item("Add Patient", active, () -> Nav.toAddPatient(owner)));
+        add(item("Inventory", active, () -> Nav.toInventory(owner)));
+        add(item("New Sale", active, () -> Nav.toSale(owner)));
+        add(item("Reports", active, () -> Nav.toReports(owner)));
+        if (Nav.isAdmin()) add(item("Users", active, () -> Nav.toUsers(owner)));
+        add(item("Logout", active, () -> Nav.logout(owner)));
         add(Box.createVerticalGlue());
 
         DataStore.User u = DataStore.I.currentUser;
         if (u != null) {
             JLabel who = new JLabel("<html><div style='color:#D5EBDD'>Signed in as<br><b style='color:white'>"
-                    + u.fullName() + "</b><br>" + u.role() + "</div></html>");
+                    + u.username() + "</b><br>" + u.role() + "</div></html>");
             who.setFont(Theme.BASE.deriveFont(11.5f));
             who.setAlignmentX(Component.LEFT_ALIGNMENT);
             add(who);
@@ -59,12 +54,12 @@ public class SidebarPanel extends JPanel {
         b.setForeground(isActive ? Theme.PRIMARY_DARK : Color.WHITE);
         b.setHorizontalAlignment(SwingConstants.LEFT);
         b.setContentAreaFilled(false);
-        b.setBorder(new EmptyBorder(9, 14, 9, 14));
+        b.setBorder(new EmptyBorder(8, 14, 8, 14));
         b.setFocusPainted(false);
         b.setOpaque(false);
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         b.setAlignmentX(Component.LEFT_ALIGNMENT);
-        b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+        b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
         if (!isActive || text.equals("Logout")) b.addActionListener(e -> action.run());
         return b;
     }
